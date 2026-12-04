@@ -9,6 +9,8 @@ The display talks **directly over Bluetooth LE**: no extra wiring to the control
 - **JBD / Xiaoxiang smart BMS**: cell voltages, state of charge, current and temperature.
 - **DFV Config Android app**: all settings, Bluetooth device pairing and a brake-light test.
 
+[![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/warloo93)
+
 > Hungarian documentation (more detail on the internals): [docs/README.hu.md](docs/README.hu.md)
 >
 > 3D-printed housing: **[Printables](PRINTABLES_LINK)**
@@ -184,6 +186,10 @@ docs/README.hu.md       Hungarian documentation
 ```
 
 ---
+
+## Support
+
+If this project is useful to you, you can buy me a coffee on **[Ko-fi](https://ko-fi.com/warloo93)**. Thank you!
 
 ## Credits
 
