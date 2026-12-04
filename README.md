@@ -1,104 +1,195 @@
-Credits: Based on the original project by [Gh0513d/SVD](https://github.com/Gh0513d/SVD)
+# Display For VESC (DFV) v2
 
-Display For VESC
-This project is a custom dashboard and configuration tool for personal electric vehicles (PEVs) that use VESC®-based motor controllers. Built on an ESP32 microcontroller with a TFT screen, it provides real-time ride metrics, a brake light controller, and a Wi-Fi-based configuration interface.
+A dashboard for electric scooters and other light EVs with **VESC®** motor controllers.
+It is built on a **Waveshare ESP32-S3-Zero** with a **3.5" ILI9488 (320×480)** SPI screen and **LVGL 9**.
 
-🚀 Features
-Real-Time Ride Metrics: Displays essential data from your VESC(s) on a connected TFT screen, including:
+The display talks **directly over Bluetooth LE**: no extra wiring to the controllers, no WiFi.
 
-Current speed (km/h).
+- **VESC Express**: both motor controllers are read through CAN forwarding, and the speed / power limit is applied through it.
+- **JBD / Xiaoxiang smart BMS**: cell voltages, state of charge, current and temperature.
+- **DFV Config Android app**: all settings, Bluetooth device pairing and a brake-light test.
 
-Total odometer (km).
+> Hungarian documentation (more detail on the internals): [docs/README.hu.md](docs/README.hu.md)
+>
+> 3D-printed housing: **[Printables](PRINTABLES_LINK)**
+>
+> The previous version (ESP32 + UART + TFT_eSPI, WiFi web config) is kept under the [`v1.0`](../../tree/v1.0) tag.
 
-Trip distance (km).
+---
 
-Input voltage.
+## Features
 
-Current power output (Watts).
+**Screens** (a short press cycles between them, and the choice is remembered)
 
-VESC and motor temperatures.
+| Page | Content |
+|---|---|
+| **Main** | Speed, battery voltage and charge bar, power (with a lightning bolt that grows with load), controller and hub motor temperatures for both motors, odometer and trip, and a **NO LIMIT** banner when the limit is off |
+| **Ride stats** | Ride time (counted above 2 km/h), top speed, peak power, peak controller temperatures and peak hub temperatures, per motor |
+| **Battery** | Pack voltage, current, average BMS temperature, state of charge and every cell voltage (up to 21 cells shown) |
+| **Standby** | Shown automatically when the VESCs are off but the BMS answers, for example with the key on or while charging. It shows a battery icon coloured by charge level. While charging it shows a bolt animation, the charge current and the **time until full** |
 
-Max speed and max power.
+**Riding**
 
-Dual VESC Support: Automatically detects and displays data for a dual-motor setup.
+- **Two limit profiles**: *LIMIT* and *NO LIMIT*, each with its own max speed (km/h) and max power (W, whole scooter, shared between the controllers). A **5 s long press** toggles them. After every power-up the limit is **ON**.
+  - Sent to every VESC as a temporary (RAM only) motor configuration, so the VESC's own stored settings are never overwritten.
+  - It can only make things stricter than what is set in VESC Tool. Braking, motor current and duty are untouched.
+  - It is re-sent until every VESC acknowledges it, then repeated every 5 s, in case a controller reboots.
+- **Brake light** on a PWM output: a steady base brightness, and it flashes while regen braking. The frequency can be set.
+- **Odometer** stored in flash: saved every full km and whenever the scooter stands still.
+- **Dual-motor support**: CAN IDs are found automatically (or set by hand) and remembered for a fast reconnect.
+- **BMS priority**: while the BMS is connected, voltage, battery current, SoC and peak power come from it. Otherwise they come from the VESCs.
 
-Brake Light Control: Manages a brake light with a configurable base brightness and a flashing function that activates when braking is detected (when power is negative).
+**Configuration: DFV Config Android app**
 
-Speed & Power Limiting: A hardware button (FUNK_BUTTON_PIN) can be held to toggle a 25 km/h speed limit. The limit is automatically activated every time the device powers on.
+- **Triple-click** the button and the display shows `CONFIG MODE`. For 2 minutes it can be found over Bluetooth as **"DFV Display"**.
+- The VESC and BMS links **stay up** while you configure.
+- In the app you can:
+  - pick the VESC Express and the BMS from a Bluetooth scan done by the display;
+  - set the limits, wheel diameter, motor pole pairs and brake light;
+  - set or reset the odometer;
+  - test the brake light;
+  - see the link status (found CAN devices, VESC 1 / VESC 2 IDs, BMS cell count).
+- Outside config mode the display is invisible and refuses writes. While a phone is connected nobody else can join.
 
-Wi-Fi Configuration Portal: No need to re-flash the code for every change! Connect to the VESC_Config Wi-Fi network to access a simple web page where you can:
+---
 
-Adjust the wheel diameter (in mm) for accurate speed and distance calculations.
+## Hardware
 
-Set the motor pole pairs to calibrate RPM.
+| Part | Notes |
+|---|---|
+| Waveshare **ESP32-S3-Zero** | 4 MB flash, 2 MB PSRAM (QSPI) |
+| **3.5" ILI9488** SPI display, 320×480 | 4-wire SPI, MISO not needed |
+| **VESC Express** | On the CAN bus of your VESCs, BLE on, **no PIN** |
+| **JBD / Xiaoxiang** BMS with Bluetooth | Optional |
+| Push button | To GND, with a 10 kΩ pull-up and 100 nF filter capacitor (see below) |
+| Brake light | LED driven through a logic-level MOSFET from the PWM pin |
+| 3D-printed housing | [Printables](PRINTABLES_LINK), with M2.5 and M3 heat-set inserts |
 
-Configure the base brightness and flashing frequency of the brake light.
+### Wiring
 
-Reset the odometer.
+| Signal | ESP32-S3-Zero |
+|---|---|
+| Display SCLK | GPIO12 |
+| Display MOSI (SDI) | GPIO11 |
+| Display CS | GPIO10 |
+| Display DC (RS) | GPIO9 |
+| Display RST | GPIO8 |
+| Display backlight (LED/BL) | GPIO7 |
+| Button (to GND) | **GPIO4** |
+| Brake light (PWM → MOSFET gate) | GPIO5 |
+| Spare buttons (reserved) | GPIO16, GPIO17 |
+| Power | 3V3 / 5V / GND |
 
-Screen Toggling: A short press of the hardware button (FUNK_BUTTON_PIN) cycles between the main dashboard and a secondary screen with detailed metrics like temperatures and max values.
+The display uses the S3's native SPI (IO-MUX) pins: only these run above 40 MHz. Do not use GPIO21, because the RGB LED of the board is on it.
 
-EEPROM Persistence: All settings (odometer, wheel diameter, pole pairs, brake light settings, and speed limit state) are saved to the ESP32's internal EEPROM, so they are remembered after a power cycle.
+**Button:**
 
-🛠️ Hardware Requirements
-Microcontroller: ESP32 board (tested with ESP32 Dev Module)
+```
+3V3 ──[10k]──┬── GPIO4
+             │
+          [100nF]   [button]
+             │         │
+GND ─────────┴─────────┘
+```
 
-Display: ILI9488 3.5" display
+Put the capacitor close to the ESP pin. Do **not** use a pull-down: the firmware expects LOW = pressed.
 
-Connectivity: Connection to VESC via UART (Serial2 on ESP32, pins 16 and 17).
+Pins and SPI speed are set in [`lcd_config.h`](firmware/dfv-display/lcd_config.h).
 
-Buttons: One physical push button for screen/limit control.
+---
 
-Brake Light: A PWM-controlled brake light (e.g., an LED connected via a MOSFET).
+## Firmware: build and flash (Arduino IDE)
 
-⚙️ Installation & Setup
-Copy Libraries:
+1. Board package: **esp32 by Espressif, 3.x** (tested with 3.3.12).
+2. Libraries (Library Manager):
+   - **lvgl 9.5.x**
+   - **LovyanGFX 1.2+**
+   - **NimBLE-Arduino 2.x** (2.5.2 recommended, 2.3.0 also works)
+3. Copy [`firmware/dfv-display/lv_conf.h`](firmware/dfv-display/lv_conf.h) to `Documents/Arduino/libraries/lv_conf.h`, **next to** the `lvgl` folder, not into it.
+4. Tools menu:
+   ```
+   Board:            ESP32S3 Dev Module
+   Flash Size:       4MB (32Mb)
+   PSRAM:            QSPI PSRAM            <- required, LVGL lives there
+   Partition Scheme: Huge APP (3MB No OTA/1MB SPIFFS)
+   USB CDC On Boot:  Enabled               <- otherwise no serial monitor
+   ```
+5. Open `firmware/dfv-display/dfv-display.ino` and upload. If the upload does not start, hold **BOOT**, tap **RESET**, then release BOOT.
 
-Download the project files from GitHub.
+The image is ~1.0 MB of the 3 MB app partition.
 
-You will find a libraries folder within the project, which contains all the necessary libraries.
+---
 
-Copy all the folders inside this libraries directory to your Arduino IDE's libraries folder. This is typically located at C:\Users\[Your_Username]\Documents\Arduino\libraries.
+## Android app
 
-Hardware Connections:
+- **Install:** download `DFV-Config.apk` from the [Releases](../../releases) page and install it. Allow installing from unknown sources. It needs Android 8.0 or newer.
+- **Source:** [`android/`](android). Plain Kotlin, Android framework only, no external libraries. To build it:
+  ```
+  cd android
+  ./gradlew assembleRelease        # needs the Android SDK (platform 35)
+  ```
 
-Configure Display Pinout: Before uploading, you must set the pinout for your specific display in the User_Setup.h file within the TFT_eSPI library folder. This ensures the microcontroller knows how to communicate with the screen.
+### First setup
 
-Connect the display to the ESP32 via SPI. The backlight is on pin 25.
+1. **Triple-click** the button, and the display shows `CONFIG MODE`.
+2. Open **DFV Config**, tap **Find display**, then tap **DFV Display**. On Android 11 and older, Location must be on for Bluetooth scanning.
+3. **VESC Express:** tap *Scan Bluetooth* and pick the `[VESC]` entry (or type the address).
+4. **BMS:** tap *Scan Bluetooth* and pick the `[JBD]` entry. **Close the Xiaoxiang app**, because the BMS allows only one Bluetooth connection.
+5. Check the **Limit** and **Scooter** sections, then tap **Save**. The changes apply immediately.
+6. Tap **Disconnect**, or triple-click again. Without a phone, config mode ends by itself after 2 minutes.
 
-Connect the ESP32's RX2 (pin 16) and TX2 (pin 17) pins to the VESC's TX and RX pins, respectively.
+> The VESC Express also allows only one Bluetooth client. While the display is connected, use VESC Tool over **WiFi** (enable WiFi on the Express), or clear the Express address in the app.
 
-Connect a button from pin 15 (FUNK_BUTTON_PIN) to GND. This uses the ESP32's internal pull-up resistor.
+---
 
-Connect your brake light driver (e.g., MOSFET gate) to pin 2 (BRAKE_LIGHT_PIN).
+## Button summary
 
-Upload the Code:
+| Action | Result |
+|---|---|
+| Short press | Next page (in standby: battery screen ↔ cell page) |
+| Triple click | Config mode on / off |
+| Long press (5 s) | Limit ON ↔ NO LIMIT |
 
-Open the .ino file in the Arduino IDE.
+---
 
-Ensure your board is set to "ESP32 Dev Module" and the correct COM port is selected.
+## Bluetooth protocol (app ↔ display)
 
-Click "Upload."
+Custom GATT service `d1f0a000-5b3e-4c8a-9e21-7a4f00d5f0e1`:
 
-📖 Usage
-Dashboard Operation
-Main Screen: Displays live speed, voltage, power, trip distance, and total odometer.
+| Characteristic | UUID ends | Access | Content |
+|---|---|---|---|
+| CONFIG | `…a001…` | read | JSON with every setting + `limit_on` |
+| STATUS | `…a002…` | read | `{"vesc":{…},"bms":{…},"scan":0/1}`, refreshed every second |
+| SET | `…a003…` | write / notify | `wheel=280&pole=15&…` (url-encoded form) → reply `Saved!` or the error |
+| CMD | `…a004…` | write / notify | `scan`, `brake_test`, `reset_odo` → one JSON per found device, then `{"scan_end":N}`; otherwise `{"ok":…}` / `{"err":…}` |
 
-Secondary Screen: A short press of the Funk Button switches to this screen, which shows motor and VESC temperatures, max speed, and max power.
+The client must request a large MTU (the app asks for 247), because notifications are cut to MTU − 3 bytes.
 
-Speed Limit: Hold the Funk Button for 5 seconds to toggle the 25 km/h speed limit on or off. The main screen will display a red "NO LIMIT" bar when the limit is off. The limit will always be ON at startup.
+---
 
-Wi-Fi Configuration
-Power on your board.
+## Project layout
 
-On your phone or computer, connect to the Wi-Fi network named VESC_Config with the password 12345678.
+```
+firmware/dfv-display/   Arduino sketch
+  dfv-display.ino       odometer, limits, brake light, button, app commands, UI feed
+  ble_config.*          GATT server for the app (advertises only in config mode)
+  vesc_link.*           VESC Express over BLE: CAN discovery, telemetry, limit profile
+  bms_jbd.*             JBD BMS over BLE
+  ui*.cpp, assets.h     LVGL pages
+  lcd_config.h          display pins, SPI speed, rotation (LovyanGFX)
+  lv_conf.h             LVGL configuration
+  src/fonts/            generated fonts (tools/genfonts.sh)
+android/                DFV Config app (Kotlin)
+docs/README.hu.md       Hungarian documentation
+```
 
-Navigate to http://192.168.4.1 in your web browser.
+---
 
-Use the web interface to input your specific settings (wheel diameter, motor pole pairs, etc.).
+## Credits
 
-Click "Save" to apply the changes. They will be saved to EEPROM and take effect immediately.
+- The original v1 was based on [Gh0513d/SVD](https://github.com/Gh0513d/SVD).
+- VESC® is a registered trademark of Benjamin Vedder. This project is not affiliated with the VESC project.
 
-<img src="https://github.com/Warloo93/Display-For-Vesc/blob/main/IMG_20250826_223225.jpg?raw=true" width="50%"></img> 
-<img src="https://github.com/Warloo93/Display-For-Vesc/blob/main/IMG_20250826_223230.jpg?raw=true" width="50%"></img> 
+## Disclaimer
 
+This is a hobby project. A speed limit that depends on a Bluetooth link is not a certified safety feature. Test on a stand before riding, and follow your local rules for e-scooters.

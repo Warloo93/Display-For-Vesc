@@ -1,0 +1,16 @@
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.kotlin/
+android/.idea/
+*.iml
+
+# PlatformIO / Arduino build output
+.pio/
+build/
+
+# OS
+.DS_Store
+Thumbs.db
