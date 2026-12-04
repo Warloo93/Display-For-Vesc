@@ -13,7 +13,7 @@ The display talks **directly over Bluetooth LE**: no extra wiring to the control
 >
 > 3D-printed housing: **[Printables](PRINTABLES_LINK)**
 >
-> The previous version (ESP32 + UART + TFT_eSPI, WiFi web config) is kept under the [`v1.0`](../../tree/v1.0) tag.
+> The previous version (ESP32 + UART + TFT_eSPI, WiFi web config) is kept in the [`v1-legacy`](../../tree/v1-legacy) branch.
 
 ---
 
@@ -122,7 +122,7 @@ The image is ~1.0 MB of the 3 MB app partition.
 
 ## Android app
 
-- **Install:** download `DFV-Config.apk` from the [Releases](../../releases) page and install it. Allow installing from unknown sources. It needs Android 8.0 or newer.
+- **Install:** download [`android/release/DFV-Config.apk`](android/release/DFV-Config.apk) and install it. Allow installing from unknown sources. It needs Android 8.0 or newer.
 - **Source:** [`android/`](android). Plain Kotlin, Android framework only, no external libraries. To build it:
   ```
   cd android
